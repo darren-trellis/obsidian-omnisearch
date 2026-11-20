@@ -26,6 +26,18 @@ export function injectSettingsBehavior(
       })
     )
 
+  new Setting(containerEl)
+    .setName('Use Omnisearch for link suggestions')
+    .setDesc(
+      "Find notes with Omnisearch when typing [[ in the editor. The suggestion popup looks and works the same; headings, blocks and display text still use Obsidian's matching."
+    )
+    .addToggle(toggle =>
+      toggle.setValue(settings.replaceLinkSuggestions).onChange(async v => {
+        settings.replaceLinkSuggestions = v
+        await saveSettings(plugin)
+      })
+    )
+
   // Show previous query results
   new Setting(containerEl)
     .setName('Show previous query results')
@@ -52,9 +64,9 @@ export function injectSettingsBehavior(
 
   // Respect excluded files
   new Setting(containerEl)
-    .setName('Respect Obsidian\'s "Excluded Files"')
+    .setName("Respect Obsidian's excluded files")
     .setDesc(
-      `By default, files that are in Obsidian's "Options > Files & Links > Excluded Files" list are downranked in results.
+      `By default, files in Obsidian's excluded files list (in the files and links settings) are downranked in results.
         Enable this option to completely hide them.`
     )
     .addToggle(toggle =>

@@ -30,7 +30,19 @@ describe('Search tokenization regexes', () => {
     })
 
     it('should not match letters, digits, diacritics or in-word punctuation', () => {
-      for (const char of ['a', 'Z', '0', 'é', '-', '/', ':', '_', '.', "'", '\\']) {
+      for (const char of [
+        'a',
+        'Z',
+        '0',
+        'é',
+        '-',
+        '/',
+        ':',
+        '_',
+        '.',
+        "'",
+        '\\',
+      ]) {
         expect(
           BRACKETS_AND_SPACE.test(char),
           `${JSON.stringify(char)} should not be a separator`
@@ -89,11 +101,7 @@ describe('Search tokenization regexes', () => {
     // list is replaced by `\s`, this test must be flipped from `it.fails` to `it`.
     it.fails('should split on non-breaking and other Unicode spaces', () => {
       expect(splitWords('mot\u00A0:fin')).toEqual(['mot', ':fin'])
-      expect(splitWords('foo\u2009bar\u3000baz')).toEqual([
-        'foo',
-        'bar',
-        'baz',
-      ])
+      expect(splitWords('foo\u2009bar\u3000baz')).toEqual(['foo', 'bar', 'baz'])
     })
   })
 

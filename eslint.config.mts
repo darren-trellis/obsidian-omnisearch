@@ -37,5 +37,29 @@ export default defineConfig([
         project: './tsconfig.json',
       },
     },
+    rules: {
+      'obsidianmd/ui/sentence-case': [
+        'warn',
+        {
+          ignoreWords: [
+            'Omnisearch',
+            'URLs',
+            'CamelCaseWords',
+            'Vim',
+            'Arabic',
+            'README',
+            'Verbose',
+            'Tab',
+            'Dataview',
+          ],
+          ignoreRegex: ['\\bcursor\\b'],
+        },
+      ],
+    },
+  },
+  {
+    // Runs in Node, or is only loaded on desktop (see onload in main.ts)
+    files: ['vitest.config.ts', 'src/tools/api-server.ts'],
+    rules: { 'obsidianmd/no-nodejs-modules': 'off' },
   },
 ])

@@ -48,6 +48,26 @@ export const enum RecencyCutoff {
   Month = '3',
 }
 
+export const searchableFields = [
+  'basename',
+  'aliases',
+  'directory',
+  'content',
+  'headings1',
+  'headings2',
+  'headings3',
+  'unmarkedTags',
+] as const
+
+export type SearchableField = (typeof searchableFields)[number]
+
+export function isSearchFieldEnabled(
+  settings: { disabledSearchFields: SearchableField[] },
+  field: SearchableField
+): boolean {
+  return !settings.disabledSearchFields.includes(field)
+}
+
 export type DocumentRef = { path: string; mtime: number }
 
 export type IndexedDocument = {
@@ -88,6 +108,8 @@ export type ResultNote = {
   foundWords: string[]
   matches: SearchMatch[]
   isEmbed: boolean
+  /** The alias that matched the query, if the note was found through one */
+  matchedAlias?: string
 }
 
 let inComposition = false

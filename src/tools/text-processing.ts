@@ -64,10 +64,7 @@ export class TextProcessor {
         this.highlightRegexCache.set(cacheKey, regex)
       }
 
-      return text.replace(
-        regex,
-        `<span class="${highlightClass}">$1</span>`
-      )
+      return text.replace(regex, `<span class="${highlightClass}">$1</span>`)
     } catch (e) {
       console.error('Omnisearch - Error in highlightText()', e)
       return text
@@ -204,7 +201,7 @@ export class TextProcessor {
       return content
     } catch (e) {
       new Notice(
-        'Omnisearch - Error while creating excerpt, see developer console'
+        'Omnisearch - error while creating excerpt, see developer console'
       )
       console.error(`Omnisearch - Error while creating excerpt`)
       console.error(e)

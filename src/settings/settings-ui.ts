@@ -1,5 +1,5 @@
 import { Setting } from 'obsidian'
-import { showExcerpt } from '.'
+import { getDefaultSettings, showExcerpt } from '.'
 import type OmnisearchPlugin from '../main'
 import type { OmnisearchSettings } from './utils'
 import { htmlDescription, saveSettings } from './utils'
@@ -9,12 +9,12 @@ export function injectSettingsUserInterface(
   settings: OmnisearchSettings,
   containerEl: HTMLElement
 ) {
-  new Setting(containerEl).setName('User Interface').setHeading()
+  new Setting(containerEl).setName('User interface').setHeading()
 
   // Show Ribbon Icon
   new Setting(containerEl)
     .setName('Show ribbon button')
-    .setDesc('Add a button on the sidebar to open the Vault search modal.')
+    .setDesc('Add a button on the sidebar to open the vault search modal.')
     .addToggle(toggle =>
       toggle.setValue(settings.ribbonIcon).onChange(async v => {
         settings.ribbonIcon = v
@@ -24,6 +24,56 @@ export function injectSettingsUserInterface(
         } else {
           plugin.removeRibbonButton()
         }
+      })
+    )
+
+  const defaultSettings = getDefaultSettings(plugin.app)
+
+  new Setting(containerEl)
+    .setName('Vault search placeholder')
+    .setDesc('Text shown in the vault search box before you type.')
+    .addText(text =>
+      text
+        .setPlaceholder(defaultSettings.vaultSearchPlaceholder)
+        .setValue(settings.vaultSearchPlaceholder)
+        .onChange(async v => {
+          settings.vaultSearchPlaceholder = v
+          await saveSettings(plugin)
+        })
+    )
+
+  new Setting(containerEl)
+    .setName('In-file search placeholder')
+    .setDesc('Text shown in the in-file search box before you type.')
+    .addText(text =>
+      text
+        .setPlaceholder(defaultSettings.inFileSearchPlaceholder)
+        .setValue(settings.inFileSearchPlaceholder)
+        .onChange(async v => {
+          settings.inFileSearchPlaceholder = v
+          await saveSettings(plugin)
+        })
+    )
+
+  new Setting(containerEl)
+    .setName('Show keyboard shortcuts')
+    .setDesc(
+      'Shows the list of keyboard shortcuts at the bottom of the search modals.'
+    )
+    .addToggle(toggle =>
+      toggle.setValue(settings.showKeyboardShortcuts).onChange(async v => {
+        settings.showKeyboardShortcuts = v
+        await saveSettings(plugin)
+      })
+    )
+
+  new Setting(containerEl)
+    .setName('Show file extensions')
+    .setDesc('Shows the file extension next to the title in search results.')
+    .addToggle(toggle =>
+      toggle.setValue(settings.showFileExtension).onChange(async v => {
+        settings.showFileExtension = v
+        await saveSettings(plugin)
       })
     )
 
@@ -83,7 +133,7 @@ export function injectSettingsUserInterface(
 
   // Show "Create note" button
   new Setting(containerEl)
-    .setName('Show "Create note" button')
+    .setName('Show the create note button')
     .setDesc(
       htmlDescription(`Shows a button next to the search input, to create a note.
           Acts the same as the <code>shift ↵</code> shortcut, can be useful for mobile device users.`)
@@ -99,7 +149,7 @@ export function injectSettingsUserInterface(
   new Setting(containerEl)
     .setName('Highlight matching words in results')
     .setDesc(
-      'Will highlight matching results when enabled. See README for more customization options.'
+      'Underlines matching words in results. When disabled, matching words are only shown in bold. See README for more customization options.'
     )
     .addToggle(toggle =>
       toggle.setValue(settings.highlight).onChange(async v => {

@@ -5,7 +5,7 @@ import { Notice } from 'obsidian'
 import type OmnisearchPlugin from './main'
 
 export class Database extends Dexie {
-  public static readonly dbVersion = 10
+  public static readonly dbVersion = 11
   searchHistory!: Dexie.Table<{ id?: number; query: string }, number>
   minisearch!: Dexie.Table<
     {
@@ -42,7 +42,7 @@ export class Database extends Dexie {
       return cachedIndex
     } catch (e) {
       new Notice(
-        'Omnisearch - Cache missing or invalid. Some freezes may occur while Omnisearch indexes your vault.'
+        'Omnisearch - cache missing or invalid. Some freezes may occur while Omnisearch indexes your vault.'
       )
       console.error('Omnisearch - Error while loading Minisearch cache')
       console.error(e)
@@ -86,6 +86,6 @@ export class Database extends Dexie {
   public async clearCache() {
     await this.minisearch.clear()
     await this.embeds.clear()
-    new Notice('Omnisearch - Cache cleared. Please restart Obsidian.')
+    new Notice('Omnisearch - cache cleared. Please restart Obsidian.')
   }
 }

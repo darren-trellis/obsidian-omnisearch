@@ -9,6 +9,25 @@
   flex-wrap: nowrap;
 }
 
+.omnisearch-result__content {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.omnisearch-result__aux {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-inline-start: var(--size-4-3);
+  color: var(--text-muted);
+  opacity: var(--icon-opacity);
+}
+
+.omnisearch-result__aux .omnisearch-result__icon {
+  margin-right: 0;
+}
+
 .omnisearch-result__title-container {
   display: flex;
   align-items: center;
@@ -129,22 +148,79 @@
 }
 
 .omnisearch-input-field {
+  --search-clear-button-size: 17px;
   position: relative;
   flex-grow: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.omnisearch-category-badge {
+  flex-shrink: 0;
+  margin-inline-start: var(--size-4-6);
+  padding: var(--size-2-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+}
+
+.omnisearch-input-field.has-badge input.prompt-input {
+  padding-inline-start: var(--size-4-2);
+}
+
+.omnisearch-category .suggestion-note {
+  color: var(--text-muted);
+}
+
+.omnisearch-input-field .search-input-clear-button {
+  inset-inline-end: var(--size-4-4);
+}
+
+.omnisearch-modal:not(:has(.prompt-results, .prompt-instructions))
+  input.prompt-input {
+  border-bottom-color: transparent;
 }
 
 .omnisearch-result-highlight .cm-content ::selection,
 .omnisearch-result-highlight .cm-line::selection {
-  background-color: var(
-    --omnisearch-highlight-color,
-    rgba(222, 183, 110, 1)
-  );
+  background-color: var(--omnisearch-highlight-color, rgba(222, 183, 110, 1));
   color: var(--omnisearch-highlight-text-color, black);
 }
 
 .omnisearch-result-highlight .cm-selectionLayer .cm-selectionBackground {
-  background-color: var(
-    --omnisearch-highlight-color,
-    rgba(222, 183, 110, 1)
-  );
+  background-color: var(--omnisearch-highlight-color, rgba(222, 183, 110, 1));
+}
+
+.omnisearch-settings-disabled {
+  color: var(--text-accent);
+}
+
+.omnisearch-settings-sponsor,
+.omnisearch-settings-kofi {
+  border: 0;
+}
+
+.omnisearch-settings-kofi {
+  height: 36px;
+  margin-left: 1em;
+}
+
+.omnisearch-settings-indented {
+  padding-left: 2em;
+}
+
+.omnisearch-category-setting .setting-item-info {
+  display: none;
+}
+
+.omnisearch-category-setting .setting-item-control {
+  justify-content: flex-start;
+}
+
+.omnisearch-category-query {
+  flex-grow: 1;
+  min-width: 16em;
 }

@@ -5,7 +5,11 @@ import {
   parseFrontMatterAliases,
   Platform,
 } from 'obsidian'
-import { isSearchMatch, type SearchMatch } from '../globals'
+import {
+  isSearchMatch,
+  type SearchMatch,
+  SPACE_OR_PUNCTUATION,
+} from '../globals'
 
 export function pathWithoutFilename(path: string): string {
   const split = path.split('/')
@@ -15,7 +19,7 @@ export function pathWithoutFilename(path: string): string {
 
 export function wait(ms: number): Promise<void> {
   return new Promise(resolve => {
-    setTimeout(resolve, ms)
+    window.setTimeout(resolve, ms)
   })
 }
 
@@ -98,7 +102,9 @@ export function removeBase64Images(text: string): string {
  * block; an empty block (`---\n---`) counts as frontmatter.
  */
 export function getFrontmatterEndOffset(content: string): number {
-  const match = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(content)
+  const match = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(
+    content
+  )
   return match ? match[0].length : 0
 }
 
@@ -110,12 +116,12 @@ export function getAliasesFromMetadata(
   metadata: CachedMetadata | null
 ): string[] {
   return metadata?.frontmatter
-    ? parseFrontMatterAliases(metadata.frontmatter) ?? []
+    ? (parseFrontMatterAliases(metadata.frontmatter) ?? [])
     : []
 }
 
 export function getTagsFromMetadata(metadata: CachedMetadata | null): string[] {
-  let tags = metadata ? getAllTags(metadata) ?? [] : []
+  let tags = metadata ? (getAllTags(metadata) ?? []) : []
   // This will "un-nest" tags that are in the form of "#tag/subtag"
   // A tag like "#tag/subtag" will be split into 3 tags: '#tag/subtag", "#tag" and "#subtag"
   // https://github.com/scambier/obsidian-omnisearch/issues/146
@@ -298,7 +304,7 @@ function printVerbose(
 export const countError = (() => {
   let counter = 0
   let alreadyWarned = false
-  setTimeout(() => {
+  window.setTimeout(() => {
     if (counter > 0) {
       --counter
     }
@@ -308,9 +314,30 @@ export const countError = (() => {
     if ((++counter >= 5 || immediate) && !alreadyWarned) {
       alreadyWarned = true
       new Notice(
-        'Omnisearch ⚠️ There might be an issue with your cache. You should clean it in Omnisearch settings and restart Obsidian.',
+        'Omnisearch ⚠️ there might be an issue with your cache. You should clean it in Omnisearch settings and restart Obsidian.',
         5000
       )
     }
   }
 })()
+
+/**
+ * Finds which alias matched the search, preferring an alias with a word
+ * equal to one of the matched terms
+ */
+export function findMatchedAlias(
+  aliases: string[],
+  terms: string[],
+  ignoreDiacritics: boolean
+): string | undefined {
+  const normalize = (s: string) =>
+    (ignoreDiacritics ? removeDiacritics(s) : s).toLowerCase()
+  const normalizedTerms = terms.map(normalize).filter(Boolean)
+  const candidates = aliases.map(alias => ({ alias, text: normalize(alias) }))
+  return (
+    candidates.find(({ text }) =>
+      text.split(SPACE_OR_PUNCTUATION).some(w => normalizedTerms.includes(w))
+    ) ??
+    candidates.find(({ text }) => normalizedTerms.some(t => text.includes(t)))
+  )?.alias
+}

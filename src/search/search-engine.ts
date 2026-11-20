@@ -1,6 +1,8 @@
 import MiniSearch, { type AsPlainObject, type Options } from 'minisearch'
 import {
   RecencyCutoff,
+  isSearchFieldEnabled,
+  searchableFields,
   type DocumentRef,
   type IndexedDocument,
   type ResultNote,
@@ -9,6 +11,8 @@ import {
 import {
   chunkArray,
   countError,
+  findMatchedAlias,
+  getAliasesFromMetadata,
   getExtension,
   logVerbose,
   normalizeExactMatchContent,
@@ -19,6 +23,8 @@ import type { Query } from './query'
 import { sortBy } from 'es-toolkit/compat'
 import type OmnisearchPlugin from '../main'
 import { Tokenizer } from './tokenizer'
+import type { SearchCategory } from './search-categories'
+import type { TFile } from 'obsidian'
 
 /**
  * Minisearch types `SearchResult.id` as `any`, but Omnisearch always uses note
@@ -34,6 +40,10 @@ type SearchResultWithPath = {
   tags?: string[]
   isEmbed?: boolean
   [key: string]: unknown
+}
+
+function isAliasMatch(result: SearchResultWithPath): boolean {
+  return Object.values(result.match).some(fields => fields.includes('aliases'))
 }
 
 export class SearchEngine {
@@ -64,7 +74,7 @@ export class SearchEngine {
       this.indexedDocuments = new Map(cache.paths.map(o => [o.path, o.mtime]))
       return true
     }
-    console.log('Omnisearch - No cache found')
+    console.debug('Omnisearch - No cache found')
     return false
   }
 
@@ -159,7 +169,14 @@ export class SearchEngine {
    */
   public async search(
     query: Query,
-    options: { prefixLength: number; singleFilePath?: string }
+    options: {
+      prefixLength: number
+      singleFilePath?: string
+      /** Only keep notes in this category */
+      category?: SearchCategory | null
+      /** Hide notes that belong to a search category */
+      hideCategories?: boolean
+    }
   ): Promise<SearchResultWithPath[]> {
     const settings = this.plugin.settings
     if (query.isEmpty()) {
@@ -184,9 +201,17 @@ export class SearchEngine {
         break
     }
 
+    const fields = options.singleFilePath
+      ? [...searchableFields]
+      : searchableFields.filter(f => isSearchFieldEnabled(settings, f))
+    if (!fields.length) {
+      return []
+    }
+
     const searchTokens = this.tokenizer.tokenizeForSearch(query.segmentsToStr())
     logVerbose(JSON.stringify(searchTokens, null, 1))
     let results: SearchResultWithPath[] = this.minisearch.search(searchTokens, {
+      fields,
       prefix: term => term.length >= options.prefixLength,
       // length <= 3: no fuzziness
       // length <= 5: fuzziness of 10%
@@ -273,6 +298,17 @@ export class SearchEngine {
 
     if (options.singleFilePath) {
       return results.filter(r => r.id === options.singleFilePath)
+    }
+
+    const { category } = options
+    if (category) {
+      results = results.filter(r =>
+        this.plugin.searchCategories.isInCategory(r.id, category)
+      )
+    } else if (options.hideCategories) {
+      results = results.filter(
+        r => !this.plugin.searchCategories.isInAnyCategory(r.id)
+      )
     }
 
     logVerbose(
@@ -375,8 +411,13 @@ export class SearchEngine {
     }
     logVerbose('Sorting and limiting results')
 
-    // Sort results and keep the 50 best
-    results = results.sort((a, b) => b.score - a.score).slice(0, 50)
+    // Sort results and keep the 50 best, with alias matches first
+    results = results
+      .sort(
+        (a, b) =>
+          Number(isAliasMatch(b)) - Number(isAliasMatch(a)) || b.score - a.score
+      )
+      .slice(0, 50)
 
     logVerbose('Filtered results:', results)
 
@@ -397,10 +438,13 @@ export class SearchEngine {
     const exactTerms = query.getExactTerms()
     if (exactTerms.length) {
       logVerbose('Filtering with quoted terms: ', exactTerms)
+      const searchContent = isSearchFieldEnabled(settings, 'content')
       results = results.filter(r => {
         const document = documents.find(d => d.path === r.id)
         const title = document?.path.toLowerCase() ?? ''
-        const content = normalizeExactMatchContent(document?.content ?? '')
+        const content = searchContent
+          ? normalizeExactMatchContent(document?.content ?? '')
+          : ''
         return exactTerms.every(
           q =>
             content.includes(q) ||
@@ -437,6 +481,39 @@ export class SearchEngine {
     return results
   }
 
+  public getCategoryFiles(category: SearchCategory): TFile[] {
+    return this.plugin.app.vault
+      .getFiles()
+      .filter(
+        file =>
+          this.plugin.notesIndexer.isFileIndexable(file.path) &&
+          this.plugin.searchCategories.isInCategory(file.path, category)
+      )
+  }
+
+  /**
+   * The most recently modified notes of a category, for an empty search
+   */
+  public async getRecentCategoryNotes(
+    category: SearchCategory
+  ): Promise<ResultNote[]> {
+    const files = this.getCategoryFiles(category)
+      .sort((a, b) => b.stat.mtime - a.stat.mtime)
+      .slice(0, 50)
+    const documents = await Promise.all(
+      files.map(file => this.plugin.documentsRepository.getDocument(file.path))
+    )
+    return documents
+      .filter(doc => !!doc)
+      .map(doc => ({
+        ...doc,
+        score: 0,
+        foundWords: [],
+        matches: [],
+        isEmbed: false,
+      }))
+  }
+
   /**
    * Searches the index, and returns an array of ResultNote objects.
    * If we have the singleFile option set,
@@ -447,24 +524,22 @@ export class SearchEngine {
    */
   public async getSuggestions(
     query: Query,
-    options?: Partial<{ singleFilePath?: string }>
+    options?: Partial<{
+      singleFilePath?: string
+      category?: SearchCategory | null
+      hideCategories?: boolean
+    }>
   ): Promise<ResultNote[]> {
     // Clear highlight regex cache for fresh search
     this.plugin.textProcessor.clearHighlightCache()
 
     // Get the raw results
-    let results: SearchResultWithPath[]
-    if (this.plugin.settings.simpleSearch) {
-      results = await this.search(query, {
-        prefixLength: 3,
-        singleFilePath: options?.singleFilePath,
-      })
-    } else {
-      results = await this.search(query, {
-        prefixLength: 1,
-        singleFilePath: options?.singleFilePath,
-      })
-    }
+    const results: SearchResultWithPath[] = await this.search(query, {
+      prefixLength: this.plugin.settings.simpleSearch ? 3 : 1,
+      singleFilePath: options?.singleFilePath,
+      category: options?.category,
+      hideCategories: options?.hideCategories,
+    })
 
     const documents = await Promise.all(
       results.map(
@@ -501,6 +576,10 @@ export class SearchEngine {
       }
     }
 
+    const showContent =
+      !!options?.singleFilePath ||
+      isSearchFieldEnabled(this.plugin.settings, 'content')
+
     // Map the raw results to get usable suggestions
     const resultNotes = results.map((result, index) => {
       logVerbose('Locating matches for', result.id)
@@ -534,7 +613,7 @@ export class SearchEngine {
       // Only compute matches eagerly for first 10 visible results
       // Remaining results compute matches lazily in ResultItemVault on mount
       const matches =
-        index < 10
+        showContent && index < 10
           ? this.plugin.textProcessor.getMatches(
               note.content,
               foundWords,
@@ -542,11 +621,21 @@ export class SearchEngine {
             )
           : []
       logVerbose(`Matches for note "${note.path}"`, matches)
+      const matchedAlias = isAliasMatch(result)
+        ? findMatchedAlias(
+            getAliasesFromMetadata(
+              this.plugin.app.metadataCache.getCache(note.path)
+            ),
+            result.terms,
+            this.plugin.settings.ignoreDiacritics
+          )
+        : undefined
       const resultNote: ResultNote = {
         score: result.score,
         foundWords,
         matches,
         isEmbed: result.isEmbed as boolean,
+        matchedAlias,
         ...note,
       }
       return resultNote
@@ -609,7 +698,7 @@ export class SearchEngine {
       logger(_level, _message, code) {
         if (code === 'version_conflict') {
           new Notice(
-            'Omnisearch - Your index cache may be incorrect or corrupted. If this message keeps appearing, go to Settings to clear the cache.',
+            'Omnisearch - your index cache may be incorrect or corrupted. If this message keeps appearing, go to settings to clear the cache.',
             5000
           )
         }

@@ -151,70 +151,74 @@
 <InputSearch
   {plugin}
   on:input={e => (searchQuery = e.detail)}
-  placeholder="Omnisearch - File"
+  placeholder={plugin.settings.inFileSearchPlaceholder}
   initialValue={previousQuery}>
-  <div class="omnisearch-input-container__buttons">
-    {#if Platform.isMobile}
+  {#if Platform.isMobile}
+    <div class="omnisearch-input-container__buttons">
       <button on:click={switchToVaultModal}>Vault search</button>
-    {/if}
-  </div>
+    </div>
+  {/if}
 </InputSearch>
 
-<ModalContainer>
-  {#if groupedOffsets.length && note}
-    {#each groupedOffsets as offset, i}
-      <ResultItemInFile
-        {plugin}
-        {offset}
-        {note}
-        index={i}
-        selected={i === selectedIndex}
-        on:mousemove={_e => (selectedIndex = i)}
-        on:click={openSelectionFromClick}
-        on:longpress={() => {
-          selectedIndex = i
-          openSelection(true)
-        }}
-        on:auxclick={evt => {
-          if (evt.button == 1) openSelection(true)
-        }} />
-    {/each}
-  {:else}
-    <div style="text-align: center;">
-      We found 0 results for your search here.
-    </div>
-  {/if}
-</ModalContainer>
-
-<div class="prompt-instructions">
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">↑↓</span><span>to navigate</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">↵</span><span>to open</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">tab</span>
-    <span>to switch to Vault Search</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">esc</span>
-    {#if !!parent}
-      <span>to go back to Vault Search</span>
+{#if groupedOffsets.length || searchQuery}
+  <ModalContainer>
+    {#if groupedOffsets.length && note}
+      {#each groupedOffsets as offset, i}
+        <ResultItemInFile
+          {plugin}
+          {offset}
+          {note}
+          index={i}
+          selected={i === selectedIndex}
+          on:mousemove={_e => (selectedIndex = i)}
+          on:click={openSelectionFromClick}
+          on:longpress={() => {
+            selectedIndex = i
+            openSelection(true)
+          }}
+          on:auxclick={evt => {
+            if (evt.button == 1) openSelection(true)
+          }} />
+      {/each}
     {:else}
-      <span>to close</span>
+      <div style="text-align: center;">
+        We found 0 results for your search here.
+      </div>
     {/if}
-  </div>
+  </ModalContainer>
+{/if}
 
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{getCtrlKeyLabel()} ↵</span>
-    <span>to open in a new pane</span>
-  </div>
-
-  {#if Platform.isMobile}
+{#if plugin.settings.showKeyboardShortcuts}
+  <div class="prompt-instructions">
     <div class="prompt-instruction">
-      <span class="prompt-instruction-command">hold</span>
+      <span class="prompt-instruction-command">↑↓</span><span>to navigate</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">↵</span><span>to open</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">tab</span>
+      <span>to switch to Vault Search</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">esc</span>
+      {#if !!parent}
+        <span>to go back to Vault Search</span>
+      {:else}
+        <span>to close</span>
+      {/if}
+    </div>
+
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{getCtrlKeyLabel()} ↵</span>
       <span>to open in a new pane</span>
     </div>
-  {/if}
-</div>
+
+    {#if Platform.isMobile}
+      <div class="prompt-instruction">
+        <span class="prompt-instruction-command">hold</span>
+        <span>to open in a new pane</span>
+      </div>
+    {/if}
+  </div>
+{/if}

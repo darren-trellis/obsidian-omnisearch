@@ -1,6 +1,6 @@
 <script lang="ts">
   import { showExcerpt } from '../settings/index'
-  import type { ResultNote } from '../globals'
+  import { isSearchFieldEnabled, type ResultNote } from '../globals'
   import {
     getExtension,
     isFileCanvas,
@@ -44,6 +44,10 @@
   let lazyMatches: SearchMatch[] = []
   let lazyMatchesTimeout: ReturnType<typeof setTimeout> | undefined
 
+  const showContent = isSearchFieldEnabled(plugin.settings, 'content')
+  const showFolder = isSearchFieldEnabled(plugin.settings, 'directory')
+  const highlightTitle = isSearchFieldEnabled(plugin.settings, 'basename')
+
   // Initialize icon data and icon packs once when the component mounts
   onMount(async () => {
     iconData = await loadIconData(plugin)
@@ -57,7 +61,7 @@
   $: if (note && note.path && iconDataLoaded) {
     ;(async () => {
       // Update title and notePath before loading icons
-      title = note.displayTitle || note.basename
+      title = note.matchedAlias || note.displayTitle || note.basename
       notePath = pathWithoutFilename(note.path)
       await loadIcons()
     })()
@@ -116,6 +120,7 @@
   let elFolderPathIcon: HTMLElement | null = null
   let elFilePathIcon: HTMLElement | null = null
   let elEmbedIcon: HTMLElement | null = null
+  let elAliasIcon: HTMLElement | null = null
 
   $: {
     imagePath = null
@@ -127,7 +132,14 @@
     }
   }
 
-  $: matchesTitle = plugin.textProcessor.getMatches(title, note.foundWords)
+  $: matchesTitle =
+    highlightTitle || note.matchedAlias
+      ? plugin.textProcessor.getMatches(title, note.foundWords)
+      : []
+  $: aliasNotePath = note.matchedAlias
+    ? (showFolder && notePath ? `${notePath}/` : '') +
+      (note.displayTitle || note.basename)
+    : ''
   $: matchesNotePath = plugin.textProcessor.getMatches(
     notePath,
     note.foundWords
@@ -141,7 +153,7 @@
 
     if (note.matches.length > 0) {
       lazyMatches = note.matches
-    } else if (note.foundWords.length > 0 && note.content) {
+    } else if (showContent && note.foundWords.length > 0 && note.content) {
       // Defer heavy regex to avoid blocking first paint
       const currentNote = note
       lazyMatchesTimeout = setTimeout(() => {
@@ -163,7 +175,7 @@
   )
   $: glyph = false //cacheManager.getLiveDocument(note.path)?.doesNotExist
   $: {
-    title = note.displayTitle || note.basename
+    title = note.matchedAlias || note.displayTitle || note.basename
     notePath = pathWithoutFilename(note.path)
 
     // Icons
@@ -188,6 +200,9 @@
     if (elEmbedIcon) {
       setIcon(elEmbedIcon, 'corner-down-right')
     }
+    if (elAliasIcon) {
+      setIcon(elAliasIcon, 'forward')
+    }
   }
 </script>
 
@@ -200,23 +215,18 @@
   on:longpress
   on:mousemove
   {selected}>
-  <div>
+  <div class="omnisearch-result__content">
     <div class="omnisearch-result__title-container">
       <span class="omnisearch-result__title">
         {#if note.isEmbed}
           <span
             bind:this={elEmbedIcon}
             title="The document above is embedded in this note"></span>
-        {:else}
-          <!-- File Icon -->
-          {#if fileIconSVG}
-            <span class="omnisearch-result__icon" use:renderSVG={fileIconSVG}></span>
-          {/if}
         {/if}
         <span>
           {@html plugin.textProcessor.highlightText(title, matchesTitle)}
         </span>
-        {#if !note.displayTitle}
+        {#if !note.displayTitle && !note.matchedAlias && plugin.settings.showFileExtension}
           <span class="omnisearch-result__extension">
             .{getExtension(note.path)}
           </span>
@@ -233,12 +243,17 @@
       </span>
     </div>
 
-    <!-- Folder path -->
-    {#if notePath}
+    <!-- Note of the matched alias, or folder path -->
+    {#if note.matchedAlias}
+      <div class="omnisearch-result__folder-path">
+        <span>{aliasNotePath}</span>
+      </div>
+    {:else if notePath && showFolder}
       <div class="omnisearch-result__folder-path">
         <!-- Folder Icon -->
         {#if folderIconSVG}
-          <span class="omnisearch-result__icon" use:renderSVG={folderIconSVG}></span>
+          <span class="omnisearch-result__icon" use:renderSVG={folderIconSVG}
+          ></span>
         {/if}
         <span>
           {@html plugin.textProcessor.highlightText(notePath, matchesNotePath)}
@@ -249,7 +264,7 @@
     <!-- Do not display the excerpt for embedding references -->
     {#if !note.isEmbed}
       <div style="display: flex; flex-direction: row;">
-        {#if $showExcerpt}
+        {#if $showExcerpt && showContent}
           <div class="omnisearch-result__body">
             {@html plugin.textProcessor.highlightText(
               cleanedContent,
@@ -267,4 +282,18 @@
       </div>
     {/if}
   </div>
+
+  {#if !note.isEmbed}
+    <div class="omnisearch-result__aux">
+      {#if note.matchedAlias}
+        <span
+          class="omnisearch-result__icon"
+          bind:this={elAliasIcon}
+          aria-label="Alias"></span>
+      {:else if fileIconSVG}
+        <span class="omnisearch-result__icon" use:renderSVG={fileIconSVG}
+        ></span>
+      {/if}
+    </div>
+  {/if}
 </ResultItemContainer>

@@ -1,7 +1,12 @@
-import type { AppWithPlugins, ResultNote } from '../globals'
+import {
+  isSearchFieldEnabled,
+  type AppWithPlugins,
+  type ResultNote,
+} from '../globals'
 import { Query } from '../search/query'
 import type OmnisearchPlugin from '../main'
 import { OmnisearchVaultModal } from '../components/modals'
+import { isCacheEnabled } from '../settings/utils'
 
 type ResultNoteApi = {
   score: number
@@ -32,10 +37,12 @@ function mapResults(
   return results.map(result => {
     const { score, path, basename, foundWords, matches, content } = result
 
-    const excerpt = plugin.textProcessor.makeExcerpt(
-      content,
-      plugin.textProcessor.getExcerptOffset(content, matches)
-    )
+    const excerpt = isSearchFieldEnabled(plugin.settings, 'content')
+      ? plugin.textProcessor.makeExcerpt(
+          content,
+          plugin.textProcessor.getExcerptOffset(content, matches)
+        )
+      : ''
 
     const res: ResultNoteApi = {
       score,
@@ -78,7 +85,7 @@ export function registerAPI(plugin: OmnisearchPlugin): void {
 
   // Public api
   // @ts-expect-error - the global API is only declared at runtime
-  globalThis['omnisearch'] = api
+  window['omnisearch'] = api
   // Deprecated
   const registry = (plugin.app as AppWithPlugins).plugins?.plugins
   if (registry?.['omnisearch']) {
@@ -107,5 +114,19 @@ export function getApi(plugin: OmnisearchPlugin) {
       onIndexedCallbacks = onIndexedCallbacks.filter(o => o !== cb)
     },
     refreshIndex: () => plugin.notesIndexer.refreshIndex(),
+    /**
+     * Re-indexes the given notes even if their files did not change,
+     * and saves the index cache
+     */
+    async reindexNotes(paths: string[]): Promise<void> {
+      for (const path of paths) {
+        const file = plugin.app.vault.getAbstractFileByPath(path)
+        if (file) plugin.notesIndexer.flagNoteForReindex(file)
+      }
+      await plugin.notesIndexer.refreshIndex()
+      if (isCacheEnabled()) {
+        await plugin.writeIndexCache()
+      }
+    },
   }
 }

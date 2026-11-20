@@ -9,16 +9,19 @@
   export let index = 0
   export let selected = false
 
-  $: cleanedContent = plugin.textProcessor.makeExcerpt(note?.content ?? '', offset)
+  $: cleanedContent = plugin.textProcessor.makeExcerpt(
+    note?.content ?? '',
+    offset
+  )
 </script>
 
 <ResultItemContainer
-  id="{index.toString()}"
+  id={index.toString()}
   on:auxclick
   on:click
   on:longpress
   on:mousemove
-  selected="{selected}">
+  {selected}>
   <div class="omnisearch-result__body">
     {@html plugin.textProcessor.highlightText(cleanedContent, note.matches)}
   </div>

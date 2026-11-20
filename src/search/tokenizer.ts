@@ -1,10 +1,17 @@
 import type { QueryCombination } from 'minisearch'
 import { BRACKETS_AND_SPACE, chsRegex, SPACE_OR_PUNCTUATION } from '../globals'
-import { logVerbose, removeBase64Images, splitCamelCase, splitHyphens } from '../tools/utils'
+import {
+  logVerbose,
+  removeBase64Images,
+  splitCamelCase,
+  splitHyphens,
+} from '../tools/utils'
 import type OmnisearchPlugin from '../main'
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- that's how you're supposed to import this package
-const markdownLinkExtractor = require('markdown-link-extractor') as (value: string) => string[]
+const markdownLinkExtractor = require('markdown-link-extractor') as (
+  value: string
+) => string[]
 
 export class Tokenizer {
   constructor(private plugin: OmnisearchPlugin) {}
@@ -29,11 +36,14 @@ export class Tokenizer {
       }
 
       let tokens = this.tokenizeTokens(text, { skipChs: true })
-      tokens = [...tokens.flatMap(token => [
-        token,
-        ...splitHyphens(token),
-        ...(this.plugin.settings.splitCamelCase ? splitCamelCase(token) : []),
-      ]), ...words]
+      tokens = [
+        ...tokens.flatMap(token => [
+          token,
+          ...splitHyphens(token),
+          ...(this.plugin.settings.splitCamelCase ? splitCamelCase(token) : []),
+        ]),
+        ...words,
+      ]
 
       // Add urls
       if (urls.length) {
@@ -76,7 +86,12 @@ export class Tokenizer {
         },
         { combineWith: 'AND', queries: tokens.flatMap(splitHyphens) },
         ...(this.plugin.settings.splitCamelCase
-          ? [{ combineWith: 'AND' as const, queries: tokens.flatMap(splitCamelCase) }]
+          ? [
+              {
+                combineWith: 'AND' as const,
+                queries: tokens.flatMap(splitCamelCase),
+              },
+            ]
           : []),
       ],
     }

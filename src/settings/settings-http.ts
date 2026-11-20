@@ -10,7 +10,7 @@ export function injectSettingsHttp(
 ) {
   if (!Platform.isMobile) {
     new Setting(containerEl)
-      .setName('API Access Through HTTP')
+      .setName('API access through HTTP')
       .setHeading()
       .setDesc(
         htmlDescription(
@@ -32,7 +32,7 @@ export function injectSettingsHttp(
         })
       )
 
-    new Setting(containerEl).setName('HTTP Port').addText(component => {
+    new Setting(containerEl).setName('HTTP port').addText(component => {
       component
         .setValue(settings.httpApiPort)
         .setPlaceholder('51361')

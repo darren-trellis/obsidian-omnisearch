@@ -7,6 +7,7 @@
     eventBus,
     indexingStep,
     IndexingStepType,
+    isSearchFieldEnabled,
     type ResultNote,
     SPACE_OR_PUNCTUATION,
     Action,
@@ -25,6 +26,10 @@
   } from '../components/modals'
   import ResultItemVault from './ResultItemVault.svelte'
   import { Query } from '../search/query'
+  import {
+    getMatchingSearchCategories,
+    type SearchCategory,
+  } from '../search/search-categories'
   import { cancelable, CancelablePromise } from 'cancelable-promise'
   import type OmnisearchPlugin from '../main'
   import LazyLoader from './lazy-loader/LazyLoader.svelte'
@@ -55,8 +60,51 @@
 
   const selectedNote = $derived(resultNotes[selectedIndex])
 
+  let activeCategory: SearchCategory | null = $state.raw(null)
+  const matchingCategories = $derived(
+    activeCategory
+      ? []
+      : getMatchingSearchCategories(
+          searchQuery,
+          plugin.settings.searchCategories
+        )
+  )
+  const categoryNoteCounts = new Map<SearchCategory, number>()
+
+  function getCategoryNoteCount(category: SearchCategory): number {
+    let count = categoryNoteCounts.get(category)
+    if (count === undefined) {
+      count = plugin.searchEngine.getCategoryFiles(category).length
+      categoryNoteCounts.set(category, count)
+    }
+    return count
+  }
+
+  function enterCategory(category: SearchCategory): void {
+    activeCategory = category
+    searchQuery = ''
+    refInput?.setInputValue('')
+    selectedIndex = 0
+  }
+
+  function leaveCategory(): void {
+    activeCategory = null
+  }
+
+  function onTab(): void {
+    const typed = refInput?.getInputValue() ?? searchQuery
+    const category = activeCategory
+      ? null
+      : getMatchingSearchCategories(typed, plugin.settings.searchCategories)[0]
+    if (category) {
+      enterCategory(category)
+    } else {
+      switchToInFileModal()
+    }
+  }
+
   $effect(() => {
-    if (searchQuery) {
+    if (searchQuery || activeCategory) {
       updateResultsDebounced()
     } else {
       searching = false
@@ -92,13 +140,16 @@
     eventBus.on('vault', Action.CreateNote, createNoteAndCloseModal)
     eventBus.on('vault', Action.OpenInNewPane, openNoteInNewPane)
     eventBus.on('vault', Action.InsertLink, insertLink)
-    eventBus.on('vault', Action.Tab, switchToInFileModal)
+    eventBus.on('vault', Action.Tab, onTab)
     eventBus.on('vault', Action.ArrowUp, () => moveIndex(-1))
     eventBus.on('vault', Action.ArrowDown, () => moveIndex(1))
     eventBus.on('vault', Action.PrevSearchHistory, prevSearchHistory)
     eventBus.on('vault', Action.NextSearchHistory, nextSearchHistory)
     eventBus.on('vault', Action.OpenInNewLeaf, openNoteInNewLeaf)
-    await plugin.notesIndexer.refreshIndex()
+    await Promise.all([
+      plugin.notesIndexer.refreshIndex(),
+      plugin.searchCategories.refresh(),
+    ])
     await updateResultsDebounced()
   })
 
@@ -137,9 +188,17 @@
       ignoreDiacritics: plugin.settings.ignoreDiacritics,
       ignoreArabicDiacritics: plugin.settings.ignoreArabicDiacritics,
     })
+    const category = activeCategory
     cancelableQuery = cancelable(
       new Promise(resolve => {
-        resolve(plugin.searchEngine.getSuggestions(query))
+        resolve(
+          category && !searchQuery.trim()
+            ? plugin.searchEngine.getRecentCategoryNotes(category)
+            : plugin.searchEngine.getSuggestions(query, {
+                category,
+                hideCategories: !category,
+              })
+        )
       })
     )
     resultNotes = await cancelableQuery
@@ -264,7 +323,9 @@
     // or if there is 0 match (e.g indexing in progress)
     if (
       selectedNote &&
-      (isFilePDF(selectedNote?.path) || !selectedNote?.matches.length)
+      (isFilePDF(selectedNote?.path) ||
+        (!selectedNote?.matches.length &&
+          isSearchFieldEnabled(plugin.settings, 'content')))
     ) {
       return
     }
@@ -308,15 +369,20 @@
   {plugin}
   initialValue={searchQuery}
   on:input={e => (searchQuery = e.detail)}
-  placeholder="Omnisearch - Vault">
-  <div class="omnisearch-input-container__buttons">
-    {#if plugin.settings.showCreateButton}
-      <button onclick={onClickCreateNote}>Create note</button>
-    {/if}
-    {#if Platform.isMobile}
-      <button onclick={switchToInFileModal}>In-File search</button>
-    {/if}
-  </div>
+  on:backspaceEmpty={leaveCategory}
+  on:clear={leaveCategory}
+  badge={activeCategory?.key ?? ''}
+  placeholder={plugin.settings.vaultSearchPlaceholder}>
+  {#if plugin.settings.showCreateButton || Platform.isMobile}
+    <div class="omnisearch-input-container__buttons">
+      {#if plugin.settings.showCreateButton}
+        <button onclick={onClickCreateNote}>Create note</button>
+      {/if}
+      {#if Platform.isMobile}
+        <button onclick={switchToInFileModal}>In-File search</button>
+      {/if}
+    </div>
+  {/if}
 </InputSearch>
 
 {#if indexingStepDesc}
@@ -325,103 +391,127 @@
   </div>
 {/if}
 
-<ModalContainer>
-  {#each resultNotes as result, i}
-    <LazyLoader
-      height={100}
-      offset={500}
-      keep={true}
-      fadeOption={{ delay: 0, duration: 0 }}>
-      <ResultItemVault
-        {plugin}
-        selected={i === selectedIndex}
-        note={result}
-        on:mousemove={_ => (selectedIndex = i)}
-        on:click={onClick}
-        on:longpress={() => {
-          selectedIndex = i
-          openNoteInNewPane()
-        }}
-        on:auxclick={evt => {
-          if (evt.button == 1) openNoteInNewPane()
-        }} />
-    </LazyLoader>
-  {/each}
-  <div style="text-align: center;">
-    {#if !resultNotes.length && searchQuery && !searching}
-      We found 0 results for your search here.
-      {#if plugin.settings.simpleSearch && searchQuery
-          .split(SPACE_OR_PUNCTUATION)
-          .some(w => w.length < 3)}
-        <br />
-        <span style="color: var(--text-accent); font-size: small">
-          You have enabled "Simpler Search" in the settings, try to type more
-          characters.
-        </span>
+{#if resultNotes.length || searchQuery || activeCategory}
+  <ModalContainer>
+    {#each matchingCategories as category, i}
+      <div
+        class="suggestion-item mod-complex omnisearch-category"
+        role="button"
+        tabindex="-1"
+        onclick={() => enterCategory(category)}
+        onkeydown={e => e.key === 'Enter' && enterCategory(category)}>
+        <div class="suggestion-content">
+          <div class="suggestion-title">{category.key}</div>
+          <div class="suggestion-note">
+            Search in {getCategoryNoteCount(category)} notes
+          </div>
+        </div>
+        {#if i === 0 && !Platform.isMobile}
+          <div class="suggestion-aux">
+            <kbd class="suggestion-hotkey">Tab</kbd>
+          </div>
+        {/if}
+      </div>
+    {/each}
+    {#each resultNotes as result, i}
+      <LazyLoader
+        height={100}
+        offset={500}
+        keep={true}
+        fadeOption={{ delay: 0, duration: 0 }}>
+        <ResultItemVault
+          {plugin}
+          selected={i === selectedIndex}
+          note={result}
+          on:mousemove={_ => (selectedIndex = i)}
+          on:click={onClick}
+          on:longpress={() => {
+            selectedIndex = i
+            openNoteInNewPane()
+          }}
+          on:auxclick={evt => {
+            if (evt.button == 1) openNoteInNewPane()
+          }} />
+      </LazyLoader>
+    {/each}
+    <div style="text-align: center;">
+      {#if !resultNotes.length && searchQuery && !searching}
+        We found 0 results for your search here.
+        {#if plugin.settings.simpleSearch && searchQuery
+            .split(SPACE_OR_PUNCTUATION)
+            .some(w => w.length < 3)}
+          <br />
+          <span style="color: var(--text-accent); font-size: small">
+            You have enabled "Simpler Search" in the settings, try to type more
+            characters.
+          </span>
+        {/if}
+      {:else if searching}
+        Searching...
       {/if}
-    {:else if searching}
-      Searching...
-    {/if}
-  </div>
-</ModalContainer>
+    </div>
+  </ModalContainer>
+{/if}
 
-<div class="prompt-instructions">
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">↑↓</span><span>to navigate</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{getAltKeyLabel()} ↑↓</span>
-    <span>to cycle history</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{openInCurrentPaneKey}</span>
-    <span>to open</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">Tab</span>
-    <span>to switch to In-File Search</span>
-  </div>
-
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{openInNewPaneKey}</span>
-    <span>to open in a new pane</span>
-  </div>
-
-  {#if Platform.isMobile}
+{#if plugin.settings.showKeyboardShortcuts}
+  <div class="prompt-instructions">
     <div class="prompt-instruction">
-      <span class="prompt-instruction-command">hold</span>
+      <span class="prompt-instruction-command">↑↓</span><span>to navigate</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{getAltKeyLabel()} ↑↓</span>
+      <span>to cycle history</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{openInCurrentPaneKey}</span>
+      <span>to open</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">Tab</span>
+      <span>to switch to In-File Search</span>
+    </div>
+
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{openInNewPaneKey}</span>
       <span>to open in a new pane</span>
     </div>
-  {/if}
 
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{openInNewLeafKey}</span>
-    <span>to open in a new split</span>
-  </div>
+    {#if Platform.isMobile}
+      <div class="prompt-instruction">
+        <span class="prompt-instruction-command">hold</span>
+        <span>to open in a new pane</span>
+      </div>
+    {/if}
 
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{getCtrlKeyLabel()} o</span>
-    <span>to open in the background</span>
-  </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{openInNewLeafKey}</span>
+      <span>to open in a new split</span>
+    </div>
 
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{createInCurrentPaneKey}</span>
-    <span>to create</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{createInNewPaneKey}</span>
-    <span>to create in a new pane</span>
-  </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{getCtrlKeyLabel()} o</span>
+      <span>to open in the background</span>
+    </div>
 
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{getAltKeyLabel()} ↵</span>
-    <span>to insert a link</span>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{createInCurrentPaneKey}</span>
+      <span>to create</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{createInNewPaneKey}</span>
+      <span>to create in a new pane</span>
+    </div>
+
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{getAltKeyLabel()} ↵</span>
+      <span>to insert a link</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">{getCtrlKeyLabel()} g</span>
+      <span>to toggle excerpts</span>
+    </div>
+    <div class="prompt-instruction">
+      <span class="prompt-instruction-command">Esc</span><span>to close</span>
+    </div>
   </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">{getCtrlKeyLabel()} g</span>
-    <span>to toggle excerpts</span>
-  </div>
-  <div class="prompt-instruction">
-    <span class="prompt-instruction-command">Esc</span><span>to close</span>
-  </div>
-</div>
+{/if}

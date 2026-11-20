@@ -138,7 +138,7 @@ export function injectSettingsIndexing(
 
   // Additional text files to index
   new Setting(containerEl)
-    .setName('Additional TEXT files to index')
+    .setName('Additional text files to index')
     .setDesc(
       htmlDescription(`In addition to standard <code>md</code> files, Omnisearch can also index other <strong style="color: var(--text-accent)">PLAINTEXT</strong> files.<br/>
       Add extensions separated by a space, without the dot. Example: "<code>txt org csv</code>".<br />
@@ -148,7 +148,7 @@ export function injectSettingsIndexing(
     .addText(component => {
       component
         .setValue(settings.indexedFileTypes.join(' '))
-        .setPlaceholder('Example: txt org csv')
+        .setPlaceholder('Example: txt org log')
         .onChange(async v => {
           await database.clearCache()
           settings.indexedFileTypes = v.split(' ')

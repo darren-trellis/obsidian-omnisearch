@@ -39,7 +39,9 @@ import { NotesIndexer } from './notes-indexer'
 import { TextProcessor } from './tools/text-processing'
 import { EmbedsRepository } from './repositories/embeds-repository'
 import { SearchHistory } from './search/search-history'
+import { SearchCategoryIndex } from './search/search-category-index'
 import type { OmnisearchServer } from './tools/api-server'
+import { hookLinkSuggest } from './tools/link-suggest'
 
 export default class OmnisearchPlugin extends Plugin {
   public apiHttpServer: null | OmnisearchServer = null
@@ -53,6 +55,7 @@ export default class OmnisearchPlugin extends Plugin {
   public readonly textProcessor = new TextProcessor(this)
   public readonly searchEngine = new SearchEngine(this)
   public readonly searchHistory = new SearchHistory(this)
+  public readonly searchCategories = new SearchCategoryIndex(this)
 
   private ribbonButton?: HTMLElement
   private refreshIndexCallback?: (ev: FocusEvent) => void
@@ -113,6 +116,9 @@ export default class OmnisearchPlugin extends Plugin {
         }
       },
     })
+
+    this.register(hookLinkSuggest(this))
+    this.searchCategories.registerEvents()
 
     const searchEngine = this.searchEngine
 
@@ -195,14 +201,14 @@ export default class OmnisearchPlugin extends Plugin {
 
   onunload(): void {
     // @ts-expect-error - the global API is defined at runtime in tools/api.ts
-    delete globalThis['omnisearch']
+    delete window['omnisearch']
 
     if (this.refreshIndexCallback) {
       removeEventListener('blur', this.refreshIndexCallback)
     }
 
-    // Clear cache when disabling Omnisearch
-    if (process.env.NODE_ENV === 'production') {
+    // Clear cache when unloading a development build
+    if (process.env.NODE_ENV !== 'production') {
       void this.database.clearCache()
     }
     this.apiHttpServer?.close()
@@ -250,8 +256,26 @@ export default class OmnisearchPlugin extends Plugin {
     )?.api
   }
 
+  public async writeIndexCache(): Promise<void> {
+    // Disable settings.useCache while writing the cache, in case it freezes
+    const cacheEnabled = this.settings.useCache
+    if (cacheEnabled && !this.settings.DANGER_forceSaveCache) {
+      this.settings.useCache = false
+      await saveSettings(this)
+    }
+
+    await this.database.writeMinisearchCache()
+    await this.embedsRepository.writeToCache()
+
+    // Re-enable settings.caching
+    if (cacheEnabled) {
+      this.settings.useCache = true
+      await saveSettings(this)
+    }
+  }
+
   private async populateIndex(): Promise<void> {
-    console.time('Indexing total time')
+    const indexingStart = performance.now()
     indexingStep.set(IndexingStepType.ReadingFiles)
     const files = this.app.vault
       .getFiles()
@@ -263,11 +287,13 @@ export default class OmnisearchPlugin extends Plugin {
 
     const searchEngine = this.searchEngine
     if (isCacheEnabled()) {
-      console.time('Loading index from cache')
+      const cacheStart = performance.now()
       indexingStep.set(IndexingStepType.LoadingCache)
       const hasCache = await searchEngine.loadCache()
       if (hasCache) {
-        console.timeEnd('Loading index from cache')
+        console.debug(
+          `Loading index from cache: ${Math.round(performance.now() - cacheStart)}ms`
+        )
       }
     }
 
@@ -301,26 +327,12 @@ export default class OmnisearchPlugin extends Plugin {
 
     if ((diff.toRemove.length || diff.toAdd.length) && isCacheEnabled()) {
       indexingStep.set(IndexingStepType.WritingCache)
-
-      // Disable settings.useCache while writing the cache, in case it freezes
-      const cacheEnabled = this.settings.useCache
-      if (cacheEnabled && !this.settings.DANGER_forceSaveCache) {
-        this.settings.useCache = false
-        await saveSettings(this)
-      }
-
-      // Write the cache
-      await this.database.writeMinisearchCache()
-      await this.embedsRepository.writeToCache()
-
-      // Re-enable settings.caching
-      if (cacheEnabled) {
-        this.settings.useCache = true
-        await saveSettings(this)
-      }
+      await this.writeIndexCache()
     }
 
-    console.timeEnd('Indexing total time')
+    console.debug(
+      `Indexing total time: ${Math.round(performance.now() - indexingStart)}ms`
+    )
     if (diff.toAdd.length >= 1000 && isCacheEnabled()) {
       new Notice(`Your files have been indexed.`)
     }

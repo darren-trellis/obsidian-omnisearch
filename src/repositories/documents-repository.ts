@@ -245,7 +245,7 @@ export class DocumentsRepository {
 
       tags: tags,
       unmarkedTags: tags.map(t => t.replace('#', '')),
-      aliases: getAliasesFromMetadata(metadata).join(''),
+      aliases: getAliasesFromMetadata(metadata).join(' '),
       headings1: metadata
         ? extractHeadingsFromCache(metadata, 1).join(' ')
         : '',

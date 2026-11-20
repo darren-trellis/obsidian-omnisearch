@@ -5,6 +5,7 @@ import { K_DISABLE_OMNISEARCH, RecencyCutoff } from '../globals'
 import type OmnisearchPlugin from '../main'
 import { enableVerboseLogging } from '../tools/utils'
 import { injectSettingsBehavior } from './settings-behavior'
+import { injectSettingsCategories } from './settings-categories'
 import { injectSettingsDanger } from './settings-danger'
 import { injectSettingsHttp } from './settings-http'
 import { injectSettingsIndexing } from './settings-indexing'
@@ -36,15 +37,11 @@ export class SettingsTab extends PluginSettingTab {
     containerEl.empty()
 
     if (this.app.loadLocalStorage(K_DISABLE_OMNISEARCH) == '1') {
-      const span = containerEl.createEl('span')
-      const strong = document.createElement('strong')
-      strong.style.color = 'var(--text-accent)'
-      strong.textContent = '⚠️ OMNISEARCH IS DISABLED ⚠️'
-      span.appendChild(strong)
+      containerEl.createSpan().createEl('strong', {
+        text: 'Omnisearch is disabled ⚠️',
+        cls: 'omnisearch-settings-disabled',
+      })
     }
-
-    // Settings main title
-    containerEl.createEl('h1', { text: 'Omnisearch' })
 
     /*
      * Sponsor links - Thank you!
@@ -52,32 +49,39 @@ export class SettingsTab extends PluginSettingTab {
 
     // Github
     const divSponsor = containerEl.createDiv()
-    const iframe = document.createElement('iframe')
-    iframe.setAttribute('sandbox', 'allow-top-navigation-by-user-activation')
-    iframe.setAttribute('src', 'https://github.com/sponsors/scambier/button')
-    iframe.setAttribute('title', 'Sponsor scambier')
-    iframe.setAttribute('height', '35')
-    iframe.setAttribute('width', '116')
-    iframe.style.border = '0'
-    divSponsor.appendChild(iframe)
+    divSponsor.createEl('iframe', {
+      cls: 'omnisearch-settings-sponsor',
+      attr: {
+        sandbox: 'allow-top-navigation-by-user-activation',
+        src: 'https://github.com/sponsors/scambier/button',
+        title: 'Sponsor scambier',
+        height: '35',
+        width: '116',
+      },
+    })
 
     // Ko-fi
-    const a = document.createElement('a')
-    a.href = 'https://ko-fi.com/B0B6LQ2C'
-    a.target = '_blank'
-    const img = document.createElement('img')
-    img.setAttribute('height', '36')
-    img.src = 'https://cdn.ko-fi.com/cdn/kofi2.png?v=3'
-    img.alt = 'Buy Me a Coffee at ko-fi.com'
-    img.style.border = '0px'
-    img.style.height = '36px'
-    img.style.marginLeft = '1em'
-    a.appendChild(img)
-    divSponsor.appendChild(a)
+    divSponsor
+      .createEl('a', {
+        href: 'https://ko-fi.com/B0B6LQ2C',
+        attr: { target: '_blank' },
+      })
+      .createEl('img', {
+        cls: 'omnisearch-settings-kofi',
+        attr: {
+          height: '36',
+          src: 'https://cdn.ko-fi.com/cdn/kofi2.png?v=3',
+          alt: 'Buy Me a Coffee at ko-fi.com',
+        },
+      })
 
     injectSettingsIndexing(this.plugin, settings, containerEl)
     containerEl.createEl('hr')
     injectSettingsBehavior(this.plugin, settings, containerEl)
+    containerEl.createEl('hr')
+    injectSettingsCategories(this.plugin, settings, containerEl, () => {
+      this.display()
+    })
     containerEl.createEl('hr')
     injectSettingsUserInterface(this.plugin, settings, containerEl)
     containerEl.createEl('hr')
@@ -97,7 +101,7 @@ export class SettingsTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Enable verbose logging')
       .setDesc(
-        'Adds a LOT of logs for debugging purposes. You also need to enable "Verbose" logging in the console to see these logs.'
+        'Adds a lot of logs for debugging purposes. You also need to enable "Verbose" logging in the console to see these logs.'
       )
       .addToggle(toggle =>
         toggle.setValue(settings.verboseLogging).onChange(async v => {
@@ -135,6 +139,11 @@ export function getDefaultSettings(app: App): OmnisearchSettings {
     vimLikeNavigationShortcut: app.vault.getConfig('vimMode') as boolean,
 
     ribbonIcon: true,
+    vaultSearchPlaceholder: 'Omnisearch - Vault',
+    inFileSearchPlaceholder: 'Omnisearch - File',
+    showKeyboardShortcuts: true,
+    showFileExtension: true,
+    replaceLinkSuggestions: false,
     showExcerpt: true,
     maxEmbeds: 5,
     renderLineReturnInExcerpts: true,
@@ -154,6 +163,8 @@ export function getDefaultSettings(app: App): OmnisearchSettings {
     weightH3: 4,
     weightUnmarkedTags: 2,
     weightCustomProperties: [] as { name: string; weight: number }[],
+    disabledSearchFields: [],
+    searchCategories: [],
 
     httpApiEnabled: false,
     httpApiPort: '51361',

@@ -8,7 +8,7 @@ permissions:
 on:
   push:
     tags:
-      - "*"
+      - '*'
 
 env:
   PLUGIN_NAME: omnisearch
@@ -31,7 +31,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           cache: 'pnpm'
-          node-version: "24.x"
+          node-version: '24.x'
 
       - name: Build
         id: build
@@ -43,7 +43,6 @@ jobs:
           zip -r ${{ env.PLUGIN_NAME }}.zip ${{ env.PLUGIN_NAME }}
           ls
           echo "tag_name=$(git tag --sort version:refname | tail -n 1)" >> $GITHUB_OUTPUT
-
 
       - name: Create Release
         id: create_release

@@ -1,14 +1,22 @@
 import { App, Platform, Plugin } from 'obsidian'
 import { settings } from '.'
-import { K_DISABLE_OMNISEARCH, RecencyCutoff } from '../globals'
+import {
+  K_DISABLE_OMNISEARCH,
+  RecencyCutoff,
+  type SearchableField,
+} from '../globals'
+import type { SearchCategory } from '../search/search-categories'
 
 export function htmlDescription(htmlContent: string): DocumentFragment {
   const desc = new DocumentFragment()
-  const span = desc.appendChild(document.createElement('span'))
+  const span = desc.createSpan()
 
   // Parse HTML string safely using DOMParser
   const parser = new DOMParser()
-  const parsed = parser.parseFromString(`<div>${htmlContent}</div>`, 'text/html')
+  const parsed = parser.parseFromString(
+    `<div>${htmlContent}</div>`,
+    'text/html'
+  )
 
   // Check for parse errors
   if (parsed.body.querySelector('parsererror')) {
@@ -51,6 +59,10 @@ export function isCacheEnabled(): boolean {
 }
 export interface OmnisearchSettings extends WeightingSettings {
   weightCustomProperties: { name: string; weight: number }[]
+  /** Notes hidden from vault search unless their category is selected */
+  searchCategories: SearchCategory[]
+  /** Fields excluded from vault search */
+  disabledSearchFields: SearchableField[]
   /** Enables caching to speed up indexing */
   useCache: boolean
   /** Respect the "excluded files" Obsidian setting by downranking results ignored files */
@@ -80,6 +92,16 @@ export interface OmnisearchSettings extends WeightingSettings {
 
   /** Enable indexing of unknown files */
   unsupportedFilesIndexing: 'yes' | 'no' | 'default'
+  /** Placeholder text of the vault search input */
+  vaultSearchPlaceholder: string
+  /** Placeholder text of the in-file search input */
+  inFileSearchPlaceholder: string
+  /** Show the keyboard shortcuts list at the bottom of the search modals */
+  showKeyboardShortcuts: boolean
+  /** Use Omnisearch to find notes in Obsidian's [[ link suggestions */
+  replaceLinkSuggestions: boolean
+  /** Show the file extension next to the title in vault search results */
+  showFileExtension: boolean
   /** Activate the small 🔍 button on Obsidian's ribbon */
   ribbonIcon: boolean
   /** Display the small contextual excerpt in search results */

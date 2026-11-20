@@ -2,7 +2,13 @@ import { Notice, Setting } from 'obsidian'
 import { K_DISABLE_OMNISEARCH } from '../globals'
 import type OmnisearchPlugin from '../main'
 import type { OmnisearchSettings } from './utils'
-import { htmlDescription, isCacheEnabled, isPluginDisabled, needsARestart, saveSettings } from './utils'
+import {
+  htmlDescription,
+  isCacheEnabled,
+  isPluginDisabled,
+  needsARestart,
+  saveSettings,
+} from './utils'
 
 export function injectSettingsDanger(
   plugin: OmnisearchPlugin,
@@ -11,7 +17,7 @@ export function injectSettingsDanger(
 ) {
   const database = plugin.database
 
-  new Setting(containerEl).setName('Danger Zone').setHeading()
+  new Setting(containerEl).setName('Danger zone').setHeading()
 
   // Ignore diacritics
   new Setting(containerEl)
@@ -41,7 +47,8 @@ export function injectSettingsDanger(
     )
 
   // Disable Omnisearch
-  const disableDesc = htmlDescription(`Disable Omnisearch on this device only.<br>
+  const disableDesc =
+    htmlDescription(`Disable Omnisearch on this device only.<br>
       ${needsARestart}`)
   new Setting(containerEl)
     .setName('Disable on this device')
@@ -50,10 +57,10 @@ export function injectSettingsDanger(
       toggle.setValue(isPluginDisabled(plugin.app)).onChange(async v => {
         if (v) {
           plugin.app.saveLocalStorage(K_DISABLE_OMNISEARCH, '1')
-          new Notice('Omnisearch - Disabled. Please restart Obsidian.')
+          new Notice('Omnisearch - disabled. Please restart Obsidian.')
         } else {
           plugin.app.saveLocalStorage(K_DISABLE_OMNISEARCH) // No value = unset
-          new Notice('Omnisearch - Enabled. Please restart Obsidian.')
+          new Notice('Omnisearch - enabled. Please restart Obsidian.')
         }
       })
     )

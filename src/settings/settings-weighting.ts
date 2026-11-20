@@ -1,5 +1,5 @@
 import { Setting, SliderComponent } from 'obsidian'
-import { RecencyCutoff } from '../globals'
+import { RecencyCutoff, type SearchableField } from '../globals'
 import type OmnisearchPlugin from '../main'
 import { getDefaultSettings } from './index'
 import type { OmnisearchSettings, WeightingSettings } from './utils'
@@ -25,6 +25,40 @@ export function injectSettingsWeighting(
   }
 
   const defaultSettings = getDefaultSettings(plugin.app)
+
+  new Setting(containerEl)
+    .setName('Searched fields')
+    .setDesc(
+      'Choose which parts of your notes are matched in vault search. In-file search always matches the whole note.'
+    )
+    .setHeading()
+
+  const fieldLabels: Record<SearchableField, string> = {
+    basename: 'File name',
+    aliases: 'Aliases',
+    directory: 'File directory',
+    content: 'Note content',
+    headings1: 'Headings level 1',
+    headings2: 'Headings level 2',
+    headings3: 'Headings level 3',
+    unmarkedTags: 'Tags',
+  }
+
+  for (const [field, label] of Object.entries(fieldLabels) as [
+    SearchableField,
+    string,
+  ][]) {
+    new Setting(containerEl).setName(label).addToggle(toggle =>
+      toggle
+        .setValue(!settings.disabledSearchFields.includes(field))
+        .onChange(async enabled => {
+          settings.disabledSearchFields = enabled
+            ? settings.disabledSearchFields.filter(f => f !== field)
+            : [...settings.disabledSearchFields, field]
+          await saveSettings(plugin)
+        })
+    )
+  }
 
   new Setting(containerEl).setName('Results weighting').setHeading()
 
@@ -63,7 +97,7 @@ export function injectSettingsWeighting(
   for (let i = 0; i < settings.weightCustomProperties.length; i++) {
     const item = settings.weightCustomProperties[i]
     const el = new Setting(containerEl).setName((i + 1).toString() + '.')
-    el.settingEl.style.paddingLeft = '2em'
+    el.settingEl.addClass('omnisearch-settings-indented')
 
     // TODO: add autocompletion from app.metadataCache.getAllPropertyInfos()
     el.addText(text => {

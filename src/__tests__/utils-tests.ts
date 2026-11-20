@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CachedMetadata } from 'obsidian'
 import {
+  findMatchedAlias,
   getAliasesFromMetadata,
   getExtension,
   getFrontmatterEndOffset,
@@ -111,6 +112,37 @@ describe('Utils', () => {
       const actual = removeBase64Images(text)
       // Assert
       expect(actual).toBe(text)
+    })
+  })
+
+  describe('findMatchedAlias', () => {
+    it('should prefer an alias with a word equal to a matched term', () => {
+      expect(
+        findMatchedAlias(['MK Fans', 'Mortal Kombat', 'MK'], ['mk'], true)
+      ).toBe('MK Fans')
+      expect(findMatchedAlias(['MKX', 'Mortal Kombat'], ['kombat'], true)).toBe(
+        'Mortal Kombat'
+      )
+    })
+
+    it('should fall back to an alias containing a matched term', () => {
+      expect(findMatchedAlias(['MKX'], ['mk'], true)).toBe('MKX')
+    })
+
+    it('should ignore diacritics when asked to', () => {
+      expect(findMatchedAlias(['Crème brûlée'], ['creme'], true)).toBe(
+        'Crème brûlée'
+      )
+      expect(findMatchedAlias(['Crème brûlée'], ['creme'], false)).toBe(
+        undefined
+      )
+    })
+
+    it('should return nothing when no alias matches', () => {
+      expect(findMatchedAlias(['Mortal Kombat'], ['street'], true)).toBe(
+        undefined
+      )
+      expect(findMatchedAlias([], ['mk'], true)).toBe(undefined)
     })
   })
 

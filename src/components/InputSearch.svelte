@@ -8,13 +8,19 @@
   export let initialValue = ''
   export let placeholder = ''
   export let plugin: OmnisearchPlugin
+  export let badge = ''
   let initialSet = false
   let value = ''
   let elInput: HTMLInputElement
   const dispatch = createEventDispatcher()
 
   export function setInputValue(v: string): void {
+    debouncedOnInput.cancel()
     value = v
+  }
+
+  export function getInputValue(): string {
+    return value
   }
 
   function watchInitialValue(v: string): void {
@@ -40,27 +46,57 @@
       })
   }
 
-  const debouncedOnInput = debounce(() => {
+  function onInput(): void {
     // If typing a query and not executing it,
     // the next time we open the modal, the search field will be empty
     plugin.searchHistory.addToHistory('')
     dispatch('input', value)
-  }, 300)
+  }
+
+  const debouncedOnInput = debounce(onInput, 300)
+
+  function clearInput(): void {
+    debouncedOnInput.cancel()
+    value = ''
+    onInput()
+    dispatch('clear')
+    elInput.focus()
+  }
+
+  function onKeydown(e: KeyboardEvent): void {
+    if (e.key === 'Backspace' && !value && badge) {
+      dispatch('backspaceEmpty')
+    }
+  }
 </script>
 
 <div class="omnisearch-input-container">
-  <div class="omnisearch-input-field">
+  <div class="omnisearch-input-field" class:has-badge={!!badge}>
+    {#if badge}
+      <span class="omnisearch-category-badge">{badge}</span>
+    {/if}
     <input
-      bind:this="{elInput}"
-      bind:value="{value}"
+      bind:this={elInput}
+      bind:value
       class="prompt-input"
-      on:compositionend="{_ => toggleInputComposition(false)}"
-      on:compositionstart="{_ => toggleInputComposition(true)}"
-      on:input="{debouncedOnInput}"
-      placeholder="{placeholder}"
+      on:compositionend={_ => toggleInputComposition(false)}
+      on:compositionstart={_ => toggleInputComposition(true)}
+      on:input={debouncedOnInput}
+      on:keydown={onKeydown}
+      {placeholder}
       spellcheck="false"
       type="text"
       use:selectInput />
+    {#if value || badge}
+      <div
+        aria-label="Clear search"
+        class="search-input-clear-button"
+        role="button"
+        tabindex="-1"
+        on:click={clearInput}
+        on:keydown={e => e.key === 'Enter' && clearInput()}>
+      </div>
+    {/if}
   </div>
   <slot />
 </div>

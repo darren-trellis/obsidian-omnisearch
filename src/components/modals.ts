@@ -153,30 +153,33 @@ export class OmnisearchVaultModal extends OmnisearchModal {
       .getActiveViewOfType(MarkdownView)
       ?.editor.getSelection()
 
-    plugin.searchHistory.getHistory().then(history => {
-      // Previously searched query (if enabled in settings)
-      const previous = plugin.settings.showPreviousQueryResults
-        ? history[0]
-        : null
+    plugin.searchHistory
+      .getHistory()
+      .then(history => {
+        // Previously searched query (if enabled in settings)
+        const previous = plugin.settings.showPreviousQueryResults
+          ? history[0]
+          : null
 
-      // Instantiate and display the Svelte component
-      const cmp = mount(ModalVault, {
-        target: this.modalEl,
-        props: {
-          plugin,
-          modal: this,
-          previousQuery: query || selectedText || previous || '',
-        },
+        // Instantiate and display the Svelte component
+        const cmp = mount(ModalVault, {
+          target: this.modalEl,
+          props: {
+            plugin,
+            modal: this,
+            previousQuery: query || selectedText || previous || '',
+          },
+        })
+
+        this.onClose = () => {
+          // Since the component is manually created,
+          // we also need to manually destroy it
+          void unmount(cmp)
+        }
       })
-
-      this.onClose = () => {
-        // Since the component is manually created,
-        // we also need to manually destroy it
-        void unmount(cmp)
-      }
-    }).catch(e => {
-      console.error('Omnisearch - Failed to load search history', e)
-    })
+      .catch(e => {
+        console.error('Omnisearch - Failed to load search history', e)
+      })
   }
 }
 

@@ -1,0 +1,6 @@
+dist
+coverage
+pnpm-lock.yaml
+versions.json
+manifest-beta.json
+*.md
