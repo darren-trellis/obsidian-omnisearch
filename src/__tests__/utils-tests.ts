@@ -13,6 +13,7 @@ import {
   isFileOffice,
   isFilePDF,
   normalizeExactMatchContent,
+  pageIndex,
   removeBase64Images,
 } from '../tools/utils'
 
@@ -112,6 +113,23 @@ describe('Utils', () => {
       const actual = removeBase64Images(text)
       // Assert
       expect(actual).toBe(text)
+    })
+  })
+
+  describe('pageIndex', () => {
+    it('should move by a page of results', () => {
+      expect(pageIndex(0, 10, 50)).toBe(10)
+      expect(pageIndex(25, -10, 50)).toBe(15)
+    })
+
+    it('should stop at the first and last result', () => {
+      expect(pageIndex(45, 10, 50)).toBe(49)
+      expect(pageIndex(49, 10, 50)).toBe(49)
+      expect(pageIndex(3, -10, 50)).toBe(0)
+    })
+
+    it('should return 0 without results', () => {
+      expect(pageIndex(0, 10, 0)).toBe(0)
     })
   })
 

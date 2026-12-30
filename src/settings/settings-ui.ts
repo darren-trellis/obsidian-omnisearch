@@ -77,6 +77,18 @@ export function injectSettingsUserInterface(
       })
     )
 
+  new Setting(containerEl)
+    .setName('Show backlink count')
+    .setDesc(
+      'Shows how many notes link to each search result, next to its icon.'
+    )
+    .addToggle(toggle =>
+      toggle.setValue(settings.showBacklinkCount).onChange(async v => {
+        settings.showBacklinkCount = v
+        await saveSettings(plugin)
+      })
+    )
+
   // Show context excerpt
   new Setting(containerEl)
     .setName('Show excerpts')

@@ -23,9 +23,31 @@ type IconFolderPlugin = {
   settings?: { iconPacksPath?: string }
 }
 
-export async function loadIconData(
+let iconDataCache: Promise<IconData> | null = null
+let iconPacksCache: Promise<IconPacks> | null = null
+
+/**
+ * Icon settings are read once and shared by all search results.
+ * Call this when a search window opens, to pick up changes.
+ */
+export function clearIconCaches(): void {
+  iconDataCache = null
+  iconPacksCache = null
+}
+
+export function loadIconData(plugin: OmnisearchPlugin): Promise<IconData> {
+  iconDataCache ??= readIconData(plugin)
+  return iconDataCache
+}
+
+export function initializeIconPacks(
   plugin: OmnisearchPlugin
-): Promise<IconData> {
+): Promise<IconPacks> {
+  iconPacksCache ??= readIconPacks(plugin)
+  return iconPacksCache
+}
+
+async function readIconData(plugin: OmnisearchPlugin): Promise<IconData> {
   const app = plugin.app
 
   // Check if the 'obsidian-icon-folder' plugin is installed and enabled
@@ -54,9 +76,7 @@ export async function loadIconData(
   }
 }
 
-export async function initializeIconPacks(
-  plugin: OmnisearchPlugin
-): Promise<IconPacks> {
+async function readIconPacks(plugin: OmnisearchPlugin): Promise<IconPacks> {
   // Add 'Li' prefix for Lucide icons
   const prefixToIconPack: { [prefix: string]: string } = { Li: 'lucide-icons' }
   let iconsPath = 'icons'

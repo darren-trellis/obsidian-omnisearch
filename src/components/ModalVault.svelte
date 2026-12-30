@@ -19,12 +19,14 @@
     isFilePDF,
     isModKeyPressed,
     loopIndex,
+    pageIndex,
   } from '../tools/utils'
   import {
     OmnisearchInFileModal,
     type OmnisearchVaultModal,
   } from '../components/modals'
   import ResultItemVault from './ResultItemVault.svelte'
+  import { clearIconCaches } from '../tools/icon-utils'
   import { Query } from '../search/query'
   import {
     getMatchingSearchCategories,
@@ -32,7 +34,6 @@
   } from '../search/search-categories'
   import { cancelable, CancelablePromise } from 'cancelable-promise'
   import type OmnisearchPlugin from '../main'
-  import LazyLoader from './lazy-loader/LazyLoader.svelte'
 
   let {
     modal,
@@ -134,6 +135,7 @@
   })
 
   onMount(async () => {
+    clearIconCaches()
     eventBus.enable('vault')
     eventBus.on('vault', Action.Enter, openNoteAndCloseModal)
     eventBus.on('vault', Action.OpenInBackground, openNoteInBackground)
@@ -143,6 +145,8 @@
     eventBus.on('vault', Action.Tab, onTab)
     eventBus.on('vault', Action.ArrowUp, () => moveIndex(-1))
     eventBus.on('vault', Action.ArrowDown, () => moveIndex(1))
+    eventBus.on('vault', Action.PageUp, () => movePage(-1))
+    eventBus.on('vault', Action.PageDown, () => movePage(1))
     eventBus.on('vault', Action.PrevSearchHistory, prevSearchHistory)
     eventBus.on('vault', Action.NextSearchHistory, nextSearchHistory)
     eventBus.on('vault', Action.OpenInNewLeaf, openNoteInNewLeaf)
@@ -353,14 +357,21 @@
     scrollIntoView()
   }
 
+  function movePage(dir: 1 | -1): void {
+    selectedIndex = pageIndex(
+      selectedIndex,
+      dir * plugin.settings.resultsPageSize,
+      resultNotes.length
+    )
+    scrollIntoView()
+  }
+
   async function scrollIntoView(): Promise<void> {
     await tick()
-    if (selectedNote) {
-      const elem = activeWindow.document.querySelector(
-        `[data-result-id="${selectedNote.path}"]`
-      )
-      elem?.scrollIntoView({ behavior: 'auto', block: 'nearest' })
-    }
+    const elem = modal.modalEl.querySelector(
+      `[data-result-index="${selectedIndex}"]`
+    )
+    elem?.scrollIntoView({ behavior: 'auto', block: 'nearest' })
   }
 </script>
 
@@ -414,11 +425,7 @@
       </div>
     {/each}
     {#each resultNotes as result, i}
-      <LazyLoader
-        height={100}
-        offset={500}
-        keep={true}
-        fadeOption={{ delay: 0, duration: 0 }}>
+      <div data-result-index={i}>
         <ResultItemVault
           {plugin}
           selected={i === selectedIndex}
@@ -432,7 +439,7 @@
           on:auxclick={evt => {
             if (evt.button == 1) openNoteInNewPane()
           }} />
-      </LazyLoader>
+      </div>
     {/each}
     <div style="text-align: center;">
       {#if !resultNotes.length && searchQuery && !searching}

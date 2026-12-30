@@ -154,6 +154,44 @@ export function injectSettingsBehavior(
       })
     )
 
+  new Setting(containerEl)
+    .setName('Results per page')
+    .setDesc(
+      'How many results the page keys move the selection by in search results.'
+    )
+    .addText(text => {
+      text.inputEl.type = 'number'
+      text.inputEl.min = '1'
+      text
+        .setPlaceholder('10')
+        .setValue(String(settings.resultsPageSize))
+        .onChange(async v => {
+          const size = parseInt(v, 10)
+          if (Number.isInteger(size) && size > 0) {
+            settings.resultsPageSize = size
+            await saveSettings(plugin)
+          }
+        })
+    })
+
+  new Setting(containerEl)
+    .setName('Sort results by')
+    .setDesc(
+      'With backlinks, the most linked notes come first; among notes with the same number of backlinks, notes found through an alias come first, then the most relevant. With relevance, notes found through an alias come first.'
+    )
+    .addDropdown(dropdown =>
+      dropdown
+        .addOptions({
+          backlinks: 'Number of backlinks',
+          relevance: 'Relevance',
+        })
+        .setValue(settings.resultsSort)
+        .onChange(async v => {
+          settings.resultsSort = v === 'relevance' ? 'relevance' : 'backlinks'
+          await saveSettings(plugin)
+        })
+    )
+
   // Fuzziness
   new Setting(containerEl)
     .setName('Fuzziness')

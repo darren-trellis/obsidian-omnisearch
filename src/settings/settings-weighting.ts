@@ -29,7 +29,7 @@ export function injectSettingsWeighting(
   new Setting(containerEl)
     .setName('Searched fields')
     .setDesc(
-      'Choose which parts of your notes are matched in vault search. In-file search always matches the whole note.'
+      'Choose which parts of your notes are indexed and matched in vault search. Only those fields are indexed, so changing them re-indexes your vault. In-file search always matches the whole note.'
     )
     .setHeading()
 
@@ -56,6 +56,7 @@ export function injectSettingsWeighting(
             ? settings.disabledSearchFields.filter(f => f !== field)
             : [...settings.disabledSearchFields, field]
           await saveSettings(plugin)
+          plugin.scheduleIndexRebuild()
         })
     )
   }

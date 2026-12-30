@@ -32,6 +32,14 @@ abstract class OmnisearchModal extends Modal {
       e.preventDefault()
       eventBus.emit(Action.ArrowUp)
     })
+    this.scope.register([], 'PageDown', e => {
+      e.preventDefault()
+      eventBus.emit(Action.PageDown)
+    })
+    this.scope.register([], 'PageUp', e => {
+      e.preventDefault()
+      eventBus.emit(Action.PageUp)
+    })
 
     // Ctrl+j/k
     for (const key of [

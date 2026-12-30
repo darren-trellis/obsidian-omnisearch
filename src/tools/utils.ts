@@ -49,6 +49,18 @@ export function loopIndex(index: number, nbItems: number): number {
   return (index + nbItems) % nbItems
 }
 
+/**
+ * Moves by a page of results, stopping at the first and last result
+ */
+export function pageIndex(
+  index: number,
+  pageSize: number,
+  nbItems: number
+): number {
+  if (nbItems <= 0) return 0
+  return Math.min(Math.max(index + pageSize, 0), nbItems - 1)
+}
+
 function mapAsync<T, U>(
   array: T[],
   callbackfn: (value: T, index: number, array: T[]) => Promise<U>

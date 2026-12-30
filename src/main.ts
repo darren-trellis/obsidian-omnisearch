@@ -1,5 +1,6 @@
 import {
   App,
+  debounce,
   Notice,
   Platform,
   Plugin,
@@ -40,6 +41,7 @@ import { TextProcessor } from './tools/text-processing'
 import { EmbedsRepository } from './repositories/embeds-repository'
 import { SearchHistory } from './search/search-history'
 import { SearchCategoryIndex } from './search/search-category-index'
+import { BacklinkCounter } from './search/backlinks'
 import type { OmnisearchServer } from './tools/api-server'
 import { hookLinkSuggest } from './tools/link-suggest'
 
@@ -56,8 +58,10 @@ export default class OmnisearchPlugin extends Plugin {
   public readonly searchEngine = new SearchEngine(this)
   public readonly searchHistory = new SearchHistory(this)
   public readonly searchCategories = new SearchCategoryIndex(this)
+  public readonly backlinks = new BacklinkCounter(this)
 
   private ribbonButton?: HTMLElement
+  private indexingTask: Promise<void> = Promise.resolve()
   private refreshIndexCallback?: (ev: FocusEvent) => void
 
   constructor(app: App, manifest: PluginManifest) {
@@ -119,6 +123,7 @@ export default class OmnisearchPlugin extends Plugin {
 
     this.register(hookLinkSuggest(this))
     this.searchCategories.registerEvents()
+    this.backlinks.registerEvents()
 
     const searchEngine = this.searchEngine
 
@@ -178,7 +183,7 @@ export default class OmnisearchPlugin extends Plugin {
       addEventListener('blur', this.refreshIndexCallback)
 
       await this.executeFirstLaunchTasks()
-      await this.populateIndex()
+      await this.runIndexingTask(() => this.populateIndex())
 
       if (this.apiHttpServer && settings.httpApiEnabled) {
         this.apiHttpServer.listen(settings.httpApiPort)
@@ -272,6 +277,45 @@ export default class OmnisearchPlugin extends Plugin {
       this.settings.useCache = true
       await saveSettings(this)
     }
+  }
+
+  /**
+   * Indexing tasks run one after the other, so that a re-index never overlaps
+   * with the initial indexing
+   */
+  private runIndexingTask(task: () => Promise<void>): Promise<void> {
+    this.indexingTask = this.indexingTask
+      .then(task)
+      .catch(e => console.error('Omnisearch - Indexing failed', e))
+    return this.indexingTask
+  }
+
+  /**
+   * The index only contains the searched fields,
+   * so it must be rebuilt when they change
+   */
+  public readonly scheduleIndexRebuild = debounce(
+    () => {
+      void this.runIndexingTask(() => this.rebuildIndexIfFieldsChanged())
+    },
+    2000,
+    true
+  )
+
+  private async rebuildIndexIfFieldsChanged(): Promise<void> {
+    if (
+      isPluginDisabled(this.app) ||
+      !this.searchEngine.indexedFieldsChanged()
+    ) {
+      return
+    }
+    new Notice(
+      'Omnisearch - searched fields have changed, re-indexing your vault. Results may be incomplete until it is done.'
+    )
+    await this.database.minisearch.clear()
+    this.searchEngine.resetIndex()
+    await this.populateIndex()
+    new Notice('Omnisearch - your vault has been re-indexed.')
   }
 
   private async populateIndex(): Promise<void> {

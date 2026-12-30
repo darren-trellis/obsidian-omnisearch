@@ -100,6 +100,8 @@ export interface OmnisearchSettings extends WeightingSettings {
   showKeyboardShortcuts: boolean
   /** Use Omnisearch to find notes in Obsidian's [[ link suggestions */
   replaceLinkSuggestions: boolean
+  /** Show the number of backlinks of each vault search result */
+  showBacklinkCount: boolean
   /** Show the file extension next to the title in vault search results */
   showFileExtension: boolean
   /** Activate the small 🔍 button on Obsidian's ribbon */
@@ -127,6 +129,10 @@ export interface OmnisearchSettings extends WeightingSettings {
   splitCamelCase: boolean
   verboseLogging: boolean
   vimLikeNavigationShortcut: boolean
+  /** Order of search results, after alias matches */
+  resultsSort: 'backlinks' | 'relevance'
+  /** Number of results Page Up and Page Down move by */
+  resultsPageSize: number
   fuzziness: '0' | '1' | '2'
   httpApiEnabled: boolean
   httpApiPort: string

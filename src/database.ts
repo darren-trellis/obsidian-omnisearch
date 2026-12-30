@@ -1,6 +1,6 @@
 import Dexie from 'dexie'
 import type { AsPlainObject } from 'minisearch'
-import type { DocumentRef } from './globals'
+import type { DocumentRef, SearchableField } from './globals'
 import { Notice } from 'obsidian'
 import type OmnisearchPlugin from './main'
 
@@ -11,7 +11,10 @@ export class Database extends Dexie {
     {
       date: string
       paths: DocumentRef[]
-      data: AsPlainObject
+      /** The serialized index, as a JSON string. Older caches store the object */
+      data: AsPlainObject | string
+      /** The indexed fields. Older caches don't have it, and index every field */
+      fields?: SearchableField[]
     },
     string
   >
@@ -35,7 +38,8 @@ export class Database extends Dexie {
 
   public async getMinisearchCache(): Promise<{
     paths: DocumentRef[]
-    data: AsPlainObject
+    data: AsPlainObject | string
+    fields?: SearchableField[]
   } | null> {
     try {
       const cachedIndex = (await this.plugin.database.minisearch.toArray())[0]
@@ -51,7 +55,11 @@ export class Database extends Dexie {
   }
 
   public async writeMinisearchCache(): Promise<void> {
-    const minisearchJson = this.plugin.searchEngine.getSerializedMiniSearch()
+    // A single string is much faster to read back from IndexedDB than
+    // the deeply nested index object
+    const minisearchJson = JSON.stringify(
+      this.plugin.searchEngine.getSerializedMiniSearch()
+    )
     const paths = this.plugin.searchEngine.getSerializedIndexedDocuments()
     const database = this.plugin.database
     await database.minisearch.clear()
@@ -59,6 +67,7 @@ export class Database extends Dexie {
       date: new Date().toISOString(),
       paths,
       data: minisearchJson,
+      fields: this.plugin.searchEngine.getIndexedFields(),
     })
     console.debug('Omnisearch - Search cache written')
   }

@@ -44,6 +44,25 @@
   let lazyMatches: SearchMatch[] = []
   let lazyMatchesTimeout: ReturnType<typeof setTimeout> | undefined
 
+  const showBacklinkCount = plugin.settings.showBacklinkCount
+  let isMultiLine = false
+  $: backlinkCount = showBacklinkCount
+    ? plugin.backlinks.getCount(note.path)
+    : 0
+
+  // The backlink count goes under the icon when the result spans several lines
+  function watchLineCount(node: HTMLElement) {
+    const update = () => {
+      const style = getComputedStyle(node)
+      const lineHeight =
+        parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5
+      isMultiLine = node.getBoundingClientRect().height > lineHeight * 1.5
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    return { destroy: () => observer.disconnect() }
+  }
+
   const showContent = isSearchFieldEnabled(plugin.settings, 'content')
   const showFolder = isSearchFieldEnabled(plugin.settings, 'directory')
   const highlightTitle = isSearchFieldEnabled(plugin.settings, 'basename')
@@ -215,7 +234,7 @@
   on:longpress
   on:mousemove
   {selected}>
-  <div class="omnisearch-result__content">
+  <div class="omnisearch-result__content" use:watchLineCount>
     <div class="omnisearch-result__title-container">
       <span class="omnisearch-result__title">
         {#if note.isEmbed}
@@ -284,7 +303,13 @@
   </div>
 
   {#if !note.isEmbed}
-    <div class="omnisearch-result__aux">
+    <div class="omnisearch-result__aux" class:is-multiline={isMultiLine}>
+      {#if showBacklinkCount}
+        <span
+          class="omnisearch-result__backlinks"
+          aria-label={`${backlinkCount} ${backlinkCount === 1 ? 'backlink' : 'backlinks'}`}
+          >{backlinkCount}</span>
+      {/if}
       {#if note.matchedAlias}
         <span
           class="omnisearch-result__icon"

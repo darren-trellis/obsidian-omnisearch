@@ -19,5 +19,6 @@ export function parseFrontMatterAliases(
 }
 
 export class MarkdownView {}
+export class Notice {}
 export class TFile {}
 export class WorkspaceLeaf {}

@@ -36,6 +36,8 @@ export const enum Action {
   Tab = 'tab',
   ArrowUp = 'arrow-up',
   ArrowDown = 'arrow-down',
+  PageUp = 'page-up',
+  PageDown = 'page-down',
   PrevSearchHistory = 'prev-search-history',
   NextSearchHistory = 'next-search-history',
   OpenInNewLeaf = 'open-in-new-leaf',

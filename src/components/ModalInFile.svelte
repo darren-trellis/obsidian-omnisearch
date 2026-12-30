@@ -7,7 +7,12 @@
     type ResultNote,
     type SearchMatch,
   } from '../globals'
-  import { getCtrlKeyLabel, isModKeyPressed, loopIndex } from '../tools/utils'
+  import {
+    getCtrlKeyLabel,
+    isModKeyPressed,
+    loopIndex,
+    pageIndex,
+  } from '../tools/utils'
   import { onDestroy, onMount, tick } from 'svelte'
   import { Platform } from 'obsidian'
   import ModalContainer from './ModalContainer.svelte'
@@ -41,6 +46,8 @@
     eventBus.on('infile', Action.OpenInNewPane, openSelectionInNewTab)
     eventBus.on('infile', Action.ArrowUp, () => moveIndex(-1))
     eventBus.on('infile', Action.ArrowDown, () => moveIndex(1))
+    eventBus.on('infile', Action.PageUp, () => movePage(-1))
+    eventBus.on('infile', Action.PageDown, () => movePage(1))
     eventBus.on('infile', Action.Tab, switchToVaultModal)
   })
 
@@ -114,6 +121,15 @@
 
   function moveIndex(dir: 1 | -1): void {
     selectedIndex = loopIndex(selectedIndex + dir, groupedOffsets.length)
+    scrollIntoView()
+  }
+
+  function movePage(dir: 1 | -1): void {
+    selectedIndex = pageIndex(
+      selectedIndex,
+      dir * plugin.settings.resultsPageSize,
+      groupedOffsets.length
+    )
     scrollIntoView()
   }
 

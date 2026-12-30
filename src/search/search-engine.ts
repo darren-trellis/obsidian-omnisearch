@@ -1,4 +1,8 @@
-import MiniSearch, { type AsPlainObject, type Options } from 'minisearch'
+import MiniSearch, {
+  type AsPlainObject,
+  type Options,
+  type QueryCombination,
+} from 'minisearch'
 import {
   RecencyCutoff,
   isSearchFieldEnabled,
@@ -6,6 +10,7 @@ import {
   type DocumentRef,
   type IndexedDocument,
   type ResultNote,
+  type SearchableField,
 } from '../globals'
 
 import {
@@ -23,6 +28,7 @@ import type { Query } from './query'
 import { sortBy } from 'es-toolkit/compat'
 import type OmnisearchPlugin from '../main'
 import { Tokenizer } from './tokenizer'
+import { TimeSlicedMiniSearch } from './time-sliced-minisearch'
 import type { SearchCategory } from './search-categories'
 import type { TFile } from 'obsidian'
 
@@ -46,9 +52,31 @@ function isAliasMatch(result: SearchResultWithPath): boolean {
   return Object.values(result.match).some(fields => fields.includes('aliases'))
 }
 
+function getQueryTerms(query: QueryCombination): string[] {
+  const terms = new Set<string>()
+  const visit = (q: QueryCombination['queries'][number]): void => {
+    if (typeof q === 'string') {
+      if (q) terms.add(q)
+    } else if (typeof q === 'object') {
+      q.queries.forEach(visit)
+    }
+  }
+  visit(query)
+  return [...terms]
+}
+
+function haveSameFields(a: SearchableField[], b: SearchableField[]): boolean {
+  return a.length === b.length && a.every(f => b.includes(f))
+}
+
 export class SearchEngine {
   private tokenizer: Tokenizer
-  private minisearch: MiniSearch
+  /**
+   * Created lazily, because the plugin settings (and thus the enabled fields)
+   * are not loaded yet when the search engine is instantiated
+   */
+  private index: { minisearch: MiniSearch; fields: SearchableField[] } | null =
+    null
   /** Map<path, mtime> */
   private indexedDocuments: Map<string, number> = new Map()
 
@@ -57,7 +85,49 @@ export class SearchEngine {
 
   constructor(protected plugin: OmnisearchPlugin) {
     this.tokenizer = new Tokenizer(plugin)
-    this.minisearch = new MiniSearch(this.getOptions())
+  }
+
+  private get minisearch(): MiniSearch {
+    return this.getIndex().minisearch
+  }
+
+  private getIndex(): { minisearch: MiniSearch; fields: SearchableField[] } {
+    if (!this.index) {
+      const fields = this.getEnabledFields()
+      this.index = {
+        minisearch: new MiniSearch(this.getOptions(fields)),
+        fields,
+      }
+    }
+    return this.index
+  }
+
+  /**
+   * Only the fields enabled in the settings are indexed
+   */
+  private getEnabledFields(): SearchableField[] {
+    return searchableFields.filter(f =>
+      isSearchFieldEnabled(this.plugin.settings, f)
+    )
+  }
+
+  public getIndexedFields(): SearchableField[] {
+    return this.getIndex().fields
+  }
+
+  /**
+   * True if the index was built with other fields than the ones currently enabled
+   */
+  public indexedFieldsChanged(): boolean {
+    return !haveSameFields(this.getIndexedFields(), this.getEnabledFields())
+  }
+
+  /**
+   * Empties the index, and rebuilds it with the currently enabled fields
+   */
+  public resetIndex(): void {
+    this.index = null
+    this.indexedDocuments.clear()
   }
 
   /**
@@ -67,10 +137,30 @@ export class SearchEngine {
     await this.plugin.embedsRepository.loadFromCache()
     const cache = await this.plugin.database.getMinisearchCache()
     if (cache) {
-      this.minisearch = await MiniSearch.loadJSAsync(
-        cache.data,
-        this.getOptions()
-      )
+      // Caches written before the fields were stored indexed every field
+      const cachedFields = cache.fields ?? [...searchableFields]
+      const fields = this.getEnabledFields()
+      if (!haveSameFields(cachedFields, fields)) {
+        console.debug(
+          'Omnisearch - The cached index was built with other fields, ignoring it'
+        )
+        new Notice(
+          'Omnisearch - searched fields have changed, your vault will be re-indexed.'
+        )
+        this.resetIndex()
+        return false
+      }
+      const data =
+        typeof cache.data === 'string'
+          ? (JSON.parse(cache.data) as AsPlainObject)
+          : cache.data
+      this.index = {
+        minisearch: await TimeSlicedMiniSearch.loadTimeSliced(
+          data,
+          this.getOptions(fields)
+        ),
+        fields,
+      }
       this.indexedDocuments = new Map(cache.paths.map(o => [o.path, o.mtime]))
       return true
     }
@@ -201,9 +291,17 @@ export class SearchEngine {
         break
     }
 
+    const indexedFields = this.getIndexedFields()
+    if (options.singleFilePath && !indexedFields.includes('content')) {
+      return this.searchSingleFileWithoutContentIndex(
+        query,
+        options.singleFilePath
+      )
+    }
+
     const fields = options.singleFilePath
-      ? [...searchableFields]
-      : searchableFields.filter(f => isSearchFieldEnabled(settings, f))
+      ? indexedFields
+      : indexedFields.filter(f => isSearchFieldEnabled(settings, f))
     if (!fields.length) {
       return []
     }
@@ -411,11 +509,18 @@ export class SearchEngine {
     }
     logVerbose('Sorting and limiting results')
 
-    // Sort results and keep the 50 best, with alias matches first
+    // Sort results and keep the 50 best. Alias matches come before other
+    // results, after the number of backlinks when sorting by backlinks.
+    const byBacklinks = settings.resultsSort === 'backlinks'
+    const { backlinks } = this.plugin
     results = results
       .sort(
         (a, b) =>
-          Number(isAliasMatch(b)) - Number(isAliasMatch(a)) || b.score - a.score
+          (byBacklinks
+            ? backlinks.getCount(b.id) - backlinks.getCount(a.id)
+            : 0) ||
+          Number(isAliasMatch(b)) - Number(isAliasMatch(a)) ||
+          b.score - a.score
       )
       .slice(0, 50)
 
@@ -479,6 +584,24 @@ export class SearchEngine {
     // this.previousResults = results
 
     return results
+  }
+
+  /**
+   * In-file search when the note content is not indexed: highlight the query
+   * words instead of the terms matched by MiniSearch
+   */
+  private async searchSingleFileWithoutContentIndex(
+    query: Query,
+    path: string
+  ): Promise<SearchResultWithPath[]> {
+    const doc = await this.plugin.documentsRepository.getDocument(path)
+    if (!doc) {
+      return []
+    }
+    const terms = getQueryTerms(
+      this.tokenizer.tokenizeForSearch(query.segmentsToStr())
+    )
+    return [{ id: path, score: 0, terms, queryTerms: terms, match: {} }]
   }
 
   public getCategoryFiles(category: SearchCategory): TFile[] {
@@ -663,7 +786,7 @@ export class SearchEngine {
     }))
   }
 
-  private getOptions(): Options<IndexedDocument> {
+  private getOptions(fields: SearchableField[]): Options<IndexedDocument> {
     return {
       tokenize: this.tokenizer.tokenizeForIndexing.bind(this.tokenizer),
       extractField: (doc, fieldName) => {
@@ -683,17 +806,8 @@ export class SearchEngine {
           : term
         ).toLowerCase(),
       idField: 'path',
-      fields: [
-        'basename',
-        // Different from `path`, since `path` is the unique index and needs to include the filename
-        'directory',
-        'aliases',
-        'content',
-        'headings1',
-        'headings2',
-        'headings3',
-        'unmarkedTags',
-      ],
+      // `directory` is different from `path`, since `path` is the unique index and needs to include the filename
+      fields: [...fields],
       storeFields: ['tags', 'mtime'],
       logger(_level, _message, code) {
         if (code === 'version_conflict') {
